@@ -275,11 +275,16 @@
       background: linear-gradient(135deg, #00c6ff, #923cb5);
       color: #fff; border: none; padding: 10px; border-radius: 6px; margin-top: 12px; width: 100%; font-weight: bold; cursor: pointer;
     }
+    .btn-cancel-edit {
+      background: #6c757d; color: #fff; border: none; padding: 8px; border-radius: 6px; margin-top: 6px; width: 100%; font-weight: bold; cursor: pointer; display: none;
+    }
     .inventory-list-item {
       display: flex; justify-content: space-between; align-items: center;
-      background: #0f1017; padding: 8px; border-radius: 6px; margin-top: 6px; font-size: 0.8rem;
+      background: #0f1017; padding: 8px; border-radius: 6px; margin-top: 6px; font-size: 0.8rem; gap: 8px;
     }
+    .btn-actions { display: flex; gap: 4px; }
     .btn-del { background: #e50914; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+    .btn-edit { background: #ffc107; color: #000; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-weight: bold; }
 
     @media (min-width: 600px) {
       .grid-catalog { grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -306,24 +311,18 @@
     <div class="brand-subtitle">CONTENIDO DIGITAL • DISFRUTA • APRENDE • DESCUBRE</div>
   </header>
 
-  <!-- NAVEGACIÓN Y FILTROS -->
+  <!-- NAVEGACIÓN Y FILTROS ADAPTATIVOS -->
   <div class="controls-container">
     <div class="search-filter-box">
       <input type="text" id="searchInput" oninput="filtrar()" placeholder="🔍 Buscar por título...">
+      
+      <!-- LOS SELECTIONS SE GENERAN MÁGICAMENTE DESDE FIREBASE -->
       <select id="genreFilter" onchange="filtrar()">
         <option value="">Todos los Géneros</option>
-        <option value="Acción">Acción</option>
-        <option value="Comedia">Comedia</option>
-        <option value="Drama">Drama</option>
-        <option value="Terror">Terror</option>
-        <option value="Sci-Fi">Sci-Fi</option>
-        <option value="Educativo">Educativo</option>
       </select>
+      
       <select id="yearFilter" onchange="filtrar()">
         <option value="">Todas las Fechas</option>
-        <option value="2026">2026</option>
-        <option value="2025">2025</option>
-        <option value="2024">2024</option>
       </select>
     </div>
     <nav class="tabs-nav">
@@ -372,13 +371,16 @@
     </div>
   </div>
 
-  <!-- MODAL 3: INVENTARIO OCULTO -->
+  <!-- MODAL 3: INVENTARIO OCULTO CON EDICIÓN HABILITADA -->
   <div id="adminModal" class="modal-overlay">
     <div class="modal-content">
       <span class="close-btn" onclick="cerrarModal('adminModal')">&times;</span>
-      <h3 style="color: #00c6ff; margin-bottom: 10px;">Gestión de Inventario</h3>
+      <h3 id="adminFormHeading" style="color: #00c6ff; margin-bottom: 10px;">Gestión de Inventario</h3>
       
       <div class="admin-form">
+        <!-- Campo oculto para identificar si se edita o se crea un producto nuevo -->
+        <input type="hidden" id="pEditId" value="">
+
         <label>Sección / Categoría</label>
         <select id="pCategory">
           <option value="cinebox">CineBox</option>
@@ -394,22 +396,17 @@
         <input type="text" id="pImg" placeholder="https://enlace-imagen.com/foto.jpg">
 
         <label>Año / Fecha</label>
-        <input type="text" id="pYear" placeholder="Ej. 2026">
+        <input type="text" id="pYear" placeholder="Ej. 2010 o 2026">
 
-        <label>Género</label>
-        <select id="pGenre">
-          <option value="Acción">Acción</option>
-          <option value="Comedia">Comedia</option>
-          <option value="Drama">Drama</option>
-          <option value="Terror">Terror</option>
-          <option value="Sci-Fi">Sci-Fi</option>
-          <option value="Educativo">Educativo</option>
-        </select>
+        <label>Género (Puedes escribir uno nuevo o elegir de la lista)</label>
+        <input type="text" id="pGenre" list="genreDatalist" placeholder="Ej. Acción, Drama, Terror...">
+        <datalist id="genreDatalist"></datalist>
 
         <label>Reseña o Descripción</label>
         <textarea id="pDesc" rows="3" placeholder="Sinopsis o detalles del paquete..."></textarea>
 
-        <button class="btn-admin" onclick="guardarProducto()">+ Guardar en Inventario</button>
+        <button class="btn-admin" id="btnGuardarAdmin" onclick="guardarProducto()">+ Guardar en Inventario</button>
+        <button class="btn-cancel-edit" id="btnCancelarEdicion" onclick="limpiarFormularioAdmin()">Cancelar Edición</button>
       </div>
 
       <h4 style="margin-top: 20px; color: #aaa; border-bottom: 1px solid #333; padding-bottom: 5px;">Lista de Productos</h4>
@@ -432,6 +429,10 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
 
+    /* MEMORIA GLOBAL DE PRODUCTOS */
+    let allItems = [];
+    let activeTab = "cinebox";
+
     /* 2. PROTECCIÓN CONTRA CLIC DERECHO E INSPECCIÓN */
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('keydown', e => {
@@ -447,8 +448,6 @@
       pixelcursos: { title: "PixelCursos", desc: "Cursos de capacitación, video-lecciones y herramientas de aprendizaje.", isCinebox: false },
       mas: { title: "Más Contenido Digital", desc: "Servicios especiales, paquetes y herramientas digitales a la medida.", isCinebox: false }
     };
-
-    let activeTab = "cinebox";
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -472,31 +471,73 @@
       }
     }
 
-    /* 4. CONEXIÓN CON LA BASE DE DATOS EN LA NUBE */
+    /* 4. MOTOR ADAPTATIVO: ESCUCHA Y CONSTRUCCIÓN AUTOMÁTICA DE FILTROS */
+    db.collection("inventario").onSnapshot((snapshot) => {
+      allItems = [];
+      snapshot.forEach((doc) => {
+        allItems.push({ id: doc.id, ...doc.data() });
+      });
+
+      actualizarFiltrosDinamicos();
+      filtrar();
+
+      if (document.getElementById('adminModal').style.display === 'flex') {
+        renderizarListaAdmin();
+      }
+    }, (error) => {
+      console.error("Error al conectar con Firestore: ", error);
+    });
+
+    function actualizarFiltrosDinamicos() {
+      const genreSelect = document.getElementById('genreFilter');
+      const yearSelect = document.getElementById('yearFilter');
+      const genreDatalist = document.getElementById('genreDatalist');
+
+      const selectedGenre = genreSelect.value;
+      const selectedYear = yearSelect.value;
+
+      // Extrae géneros y años sin duplicados y los ordena
+      const generos = [...new Set(allItems.map(i => i.genre).filter(Boolean))].sort();
+      const anios = [...new Set(allItems.map(i => i.year).filter(Boolean))].sort((a,b) => b - a);
+
+      // Reconstruye el filtro de Géneros
+      genreSelect.innerHTML = '<option value="">Todos los Géneros</option>';
+      generos.forEach(g => {
+        genreSelect.innerHTML += `<option value="${g}">${g}</option>`;
+      });
+
+      // Reconstruye el filtro de Años/Fechas
+      yearSelect.innerHTML = '<option value="">Todas las Fechas</option>';
+      anios.forEach(y => {
+        yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+      });
+
+      // Rellena la lista de sugerencias para el formulario de administración
+      genreDatalist.innerHTML = '';
+      generos.forEach(g => {
+        genreDatalist.innerHTML += `<option value="${g}">`;
+      });
+
+      // Conserva las selecciones previas si aún existen
+      if (generos.includes(selectedGenre)) genreSelect.value = selectedGenre;
+      if (anios.includes(selectedYear)) yearSelect.value = selectedYear;
+    }
+
     function filtrar() {
       actualizarEncabezadoSeccion();
       const txt = document.getElementById('searchInput').value.toLowerCase();
       const gen = document.getElementById('genreFilter').value;
       const yr = document.getElementById('yearFilter').value;
 
-      db.collection("inventario").get().then((querySnapshot) => {
-        let items = [];
-        querySnapshot.forEach((doc) => {
-          items.push({ id: doc.id, ...doc.data() });
-        });
-
-        const res = items.filter(item => {
-          const matchesTab = item.category === activeTab;
-          const matchesTxt = item.title.toLowerCase().includes(txt);
-          const matchesGen = gen === "" || item.genre === gen;
-          const matchesYr = yr === "" || item.year === yr;
-          return matchesTab && matchesTxt && matchesGen && matchesYr;
-        });
-
-        renderizarGrid(res);
-      }).catch(err => {
-        console.error("Error al leer Firestore: ", err);
+      const res = allItems.filter(item => {
+        const matchesTab = item.category === activeTab;
+        const matchesTxt = (item.title || "").toLowerCase().includes(txt);
+        const matchesGen = gen === "" || item.genre === gen;
+        const matchesYr = yr === "" || item.year == yr;
+        return matchesTab && matchesTxt && matchesGen && matchesYr;
       });
+
+      renderizarGrid(res);
     }
 
     function renderizarGrid(items) {
@@ -516,7 +557,7 @@
           <img src="${item.img}" alt="${item.title}">
           <div class="card-body">
             <div class="card-title">${item.title}</div>
-            <div class="card-meta">${item.genre} • ${item.year}</div>
+            <div class="card-meta">${item.genre || 'General'} • ${item.year || '2026'}</div>
             <button class="btn-wa">📄 Ver Reseña</button>
           </div>
         `;
@@ -524,12 +565,14 @@
       });
     }
 
+    /* 5. GESTIÓN DE INVENTARIO (CREAR Y EDITAR) */
     function guardarProducto() {
+      const editId = document.getElementById('pEditId').value;
       const category = document.getElementById('pCategory').value;
       const title = document.getElementById('pTitle').value.trim();
       const img = document.getElementById('pImg').value.trim();
       const year = document.getElementById('pYear').value.trim();
-      const genre = document.getElementById('pGenre').value;
+      const genre = document.getElementById('pGenre').value.trim();
       const desc = document.getElementById('pDesc').value.trim();
 
       if (!title || !img) {
@@ -537,49 +580,93 @@
         return;
       }
 
-      db.collection("inventario").add({
-        category, title, img, year: year || "2026", genre, desc, fechaCreacion: new Date()
-      }).then(() => {
-        document.getElementById('pTitle').value = "";
-        document.getElementById('pImg').value = "";
-        document.getElementById('pYear').value = "";
-        document.getElementById('pDesc').value = "";
+      const datosProducto = {
+        category,
+        title,
+        img,
+        year: year || "2026",
+        genre: genre || "General",
+        desc
+      };
 
-        renderizarListaAdmin();
-        filtrar();
-      });
+      if (editId) {
+        // MODO EDICIÓN: Actualiza el documento existente en Firebase
+        db.collection("inventario").doc(editId).update(datosProducto).then(() => {
+          limpiarFormularioAdmin();
+          renderizarListaAdmin();
+        }).catch(err => console.error("Error al actualizar:", err));
+      } else {
+        // MODO CREACIÓN: Guarda un documento nuevo
+        datosProducto.fechaCreacion = new Date();
+        db.collection("inventario").add(datosProducto).then(() => {
+          limpiarFormularioAdmin();
+          renderizarListaAdmin();
+        }).catch(err => console.error("Error al guardar:", err));
+      }
+    }
+
+    function editarProducto(id) {
+      const item = allItems.find(i => i.id === id);
+      if (!item) return;
+
+      document.getElementById('pEditId').value = item.id;
+      document.getElementById('pCategory').value = item.category || 'cinebox';
+      document.getElementById('pTitle').value = item.title || '';
+      document.getElementById('pImg').value = item.img || '';
+      document.getElementById('pYear').value = item.year || '';
+      document.getElementById('pGenre').value = item.genre || '';
+      document.getElementById('pDesc').value = item.desc || '';
+
+      document.getElementById('btnGuardarAdmin').textContent = "💾 Actualizar Producto";
+      document.getElementById('btnCancelarEdicion').style.display = "block";
+
+      const adminContent = document.querySelector('#adminModal .modal-content');
+      if (adminContent) adminContent.scrollTop = 0;
+    }
+
+    function limpiarFormularioAdmin() {
+      document.getElementById('pEditId').value = "";
+      document.getElementById('pTitle').value = "";
+      document.getElementById('pImg').value = "";
+      document.getElementById('pYear').value = "";
+      document.getElementById('pGenre').value = "";
+      document.getElementById('pDesc').value = "";
+
+      document.getElementById('btnGuardarAdmin').textContent = "+ Guardar en Inventario";
+      document.getElementById('btnCancelarEdicion').style.display = "none";
     }
 
     function borrarProducto(id) {
-      db.collection("inventario").doc(id).delete().then(() => {
-        renderizarListaAdmin();
-        filtrar();
-      });
+      if (confirm("¿Estás seguro de que deseas eliminar este producto?")) {
+        db.collection("inventario").doc(id).delete().then(() => {
+          renderizarListaAdmin();
+        });
+      }
     }
 
     function renderizarListaAdmin() {
       const list = document.getElementById('inventoryList');
       list.innerHTML = "";
 
-      db.collection("inventario").get().then((querySnapshot) => {
-        querySnapshot.forEach((doc) => {
-          const item = doc.data();
-          const div = document.createElement('div');
-          div.className = "inventory-list-item";
-          div.innerHTML = `
-            <span><b>[${item.category.toUpperCase()}]</b> ${item.title}</span>
-            <button class="btn-del" onclick="borrarProducto('${doc.id}')">Eliminar</button>
-          `;
-          list.appendChild(div);
-        });
+      allItems.forEach((item) => {
+        const div = document.createElement('div');
+        div.className = "inventory-list-item";
+        div.innerHTML = `
+          <span><b>[${(item.category || 'G').toUpperCase()}]</b> ${item.title} (${item.year || 'N/A'})</span>
+          <div class="btn-actions">
+            <button class="btn-edit" onclick="editarProducto('${item.id}')">Editar</button>
+            <button class="btn-del" onclick="borrarProducto('${item.id}')">Eliminar</button>
+          </div>
+        `;
+        list.appendChild(div);
       });
     }
 
-    /* 5. MODALES Y PANEL CONTROL ALPHA9232 */
+    /* 6. MODALES Y PANEL CONTROL ALPHA9232 */
     function abrirDetalle(item) {
       document.getElementById('mImg').src = item.img;
       document.getElementById('mTitle').textContent = item.title;
-      document.getElementById('mMeta').textContent = `Sección: ${item.category.toUpperCase()} | Género: ${item.genre} | Año: ${item.year}`;
+      document.getElementById('mMeta').textContent = `Sección: ${(item.category || '').toUpperCase()} | Género: ${item.genre || 'General'} | Año: ${item.year || 'N/A'}`;
       document.getElementById('mDesc').textContent = item.desc;
       
       const msg = encodeURIComponent(`Hola PixelBox, me interesa solicitar: ${item.title}`);
@@ -590,17 +677,17 @@
 
     function cerrarModal(id) {
       document.getElementById(id).style.display = 'none';
+      if (id === 'adminModal') {
+        limpiarFormularioAdmin();
+      }
     }
 
-    /* DETECCIÓN DE PULSACIÓN PROLONGADA DE 5 SEGUNDOS */
+    /* DETECCIÓN DE PULSACIÓN PROLONGADA DE 5 SEGUNDOS EN EL LOGO */
     const adminLogo = document.getElementById('adminLogoBtn');
     let timerPulsacion = null;
 
     function iniciarPulsacion(e) {
-      // Cancela temporizadores previos por seguridad
       cancelarPulsacion();
-      
-      // Inicia el cronómetro de 5 segundos (5000 milisegundos)
       timerPulsacion = setTimeout(() => {
         document.getElementById('loginModal').style.display = 'flex';
       }, 5000);
@@ -640,9 +727,6 @@
       document.getElementById('adminModal').style.display = 'flex';
       renderizarListaAdmin();
     }
-
-    // Inicialización al cargar la página
-    filtrar();
   </script>
 </body>
 </html>
