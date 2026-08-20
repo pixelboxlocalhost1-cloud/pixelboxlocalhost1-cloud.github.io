@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PixelBox - Catálogo Digital</title>
+  
+  <!-- LIBRERÍAS DE FIREBASE EN LA NUBE -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    /* 1. PROTECCIÓN Y BLOQUEO DE SELECCIÓN DE TEXTO */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
+    body {
+      background-color: #0b0c10;
+      color: #ffffff;
+      padding-bottom: 50px;
+    }
+
+    /* ENCABEZADO */
+    header {
+      text-align: center;
+      padding: 20px 15px 10px 15px;
+      background: linear-gradient(180deg, #1a0b2e 0%, #0b0c10 100%);
+    }
+    .logo-container img {
+      width: 120px;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 50%;
+      box-shadow: 0 0 20px rgba(0, 198, 255, 0.4);
+      cursor: pointer;
+      transition: transform 0.3s ease;
+    }
+    .logo-container img:hover {
+      transform: scale(1.05);
+    }
+    .brand-title {
+      font-size: 1.8rem;
+      font-weight: 800;
+      margin-top: 10px;
+      background: linear-gradient(45deg, #00c6ff, #923cb5, #e50914);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-subtitle {
+      font-size: 0.75rem;
+      color: #a0a0a0;
+      letter-spacing: 1px;
+      margin-top: 4px;
+    }
+
+    /* CONTROLES Y NAVEGACIÓN (STICKY) */
+    .controls-container {
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      background-color: rgba(18, 19, 28, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid #2a2b3d;
+      padding: 10px 15px;
+    }
+    .search-filter-box {
+      max-width: 800px;
+      margin: 0 auto 10px auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .search-filter-box input, .search-filter-box select {
+      padding: 10px 14px;
+      border-radius: 20px;
+      border: 1px solid #34364a;
+      background-color: #181a26;
+      color: #fff;
+      font-size: 0.85rem;
+      outline: none;
+      flex: 1;
+      min-width: 130px;
+    }
+    .search-filter-box input:focus, .search-filter-box select:focus {
+      border-color: #00c6ff;
+    }
+
+    .tabs-nav {
+      display: flex;
+      justify-content: flex-start;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-nav::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      background: #1f202e;
+      color: #bbbbbb;
+      border: 1px solid #34364a;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.3s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #00c6ff, #923cb5);
+      color: #ffffff;
+      border-color: #00c6ff;
+    }
+    .tab-btn[data-tab="cinebox"].active {
+      background: linear-gradient(135deg, #e50914, #ff512f);
+    }
+
+    /* CONTENEDOR PRINCIPAL */
+    .content-container {
+      max-width: 1100px;
+      margin: 20px auto;
+      padding: 0 15px;
+    }
+
+    /* DESCRIPCIÓN DINÁMICA DE SECCIÓN */
+    .section-header {
+      margin-bottom: 20px;
+      padding-left: 12px;
+      border-left: 4px solid #00c6ff;
+      transition: border-color 0.3s;
+    }
+    .section-header.cinebox-header {
+      border-left-color: #e50914;
+    }
+    .section-header h2 {
+      font-size: 1.3rem;
+      color: #ffffff;
+    }
+    .section-header p {
+      font-size: 0.82rem;
+      color: #999;
+      margin-top: 3px;
+    }
+
+    /* BANNER DE SOLICITUD ESPECIAL */
+    .custom-request-box {
+      background: linear-gradient(135deg, #1b0e2b, #111428);
+      border: 1px dashed #00c6ff;
+      border-radius: 12px;
+      padding: 15px;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .custom-request-box h3 { font-size: 1rem; color: #00c6ff; margin-bottom: 5px; }
+    .custom-request-box p { font-size: 0.8rem; color: #ccc; margin-bottom: 10px; }
+
+    /* GRID RESPONSIVO */
+    .grid-catalog {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .card {
+      background: #161824;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #26293b;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .card img {
+      width: 100%;
+      height: 200px;
+      object-fit: cover;
+      background-color: #0f1017;
+    }
+    .card-body {
+      padding: 10px;
+      text-align: center;
+    }
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #f0f0f0;
+      margin-bottom: 4px;
+    }
+    .card-meta {
+      font-size: 0.75rem;
+      color: #00c6ff;
+      margin-bottom: 8px;
+    }
+
+    /* BOTONES WHATSAPP */
+    .btn-wa {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #25d366;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 8px;
+      font-size: 0.8rem;
+      font-weight: bold;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      min-height: 36px;
+    }
+    .btn-wa:hover { background-color: #128c7e; }
+
+    /* MODALES */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(5px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      padding: 15px;
+    }
+    .modal-content {
+      background: #181a26;
+      border: 1px solid #34364a;
+      border-radius: 12px;
+      max-width: 500px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      position: relative;
+    }
+    .close-btn {
+      position: absolute;
+      top: 10px; right: 15px;
+      font-size: 1.5rem; color: #aaa;
+      cursor: pointer;
+    }
+    .modal-img {
+      width: 100%;
+      max-height: 250px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-bottom: 15px;
+    }
+    .modal-desc {
+      font-size: 0.88rem;
+      line-height: 1.4;
+      color: #ddd;
+      margin: 10px 0 15px 0;
+      background: #0f1017;
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    /* FORMULARIO ADMIN */
+    .admin-form label { display: block; font-size: 0.8rem; margin: 8px 0 3px 0; color: #00c6ff; }
+    .admin-form input, .admin-form select, .admin-form textarea {
+      width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #34364a; background: #0f1017; color: #fff;
+    }
+    .btn-admin {
+      background: linear-gradient(135deg, #00c6ff, #923cb5);
+      color: #fff; border: none; padding: 10px; border-radius: 6px; margin-top: 12px; width: 100%; font-weight: bold; cursor: pointer;
+    }
+    .inventory-list-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #0f1017; padding: 8px; border-radius: 6px; margin-top: 6px; font-size: 0.8rem;
+    }
+    .btn-del { background: #e50914; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+
+    @media (min-width: 600px) {
+      .grid-catalog { grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .card img { height: 230px; }
+    }
+
+    @media (min-width: 850px) {
+      .tabs-nav { justify-content: center; }
+      .grid-catalog { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px; }
+      .card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+      .card img { height: 260px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ENCABEZADO CON ACCESO ADMINISTRATIVO EN EL LOGO -->
+  <header>
+    <div class="logo-container">
+      <img src="https://res.cloudinary.com/djbp8davg/image/upload/v1787202158/file_00000000896c81fda60f04b3b597c080_wtm0hb.png" 
+        id="adminLogoBtn" alt="PixelBox Logo" title="Mantén presionado 5 segundos para administrar">
+    </div>
+    <div class="brand-title">PIXELBOX</div>
+    <div class="brand-subtitle">CONTENIDO DIGITAL • DISFRUTA • APRENDE • DESCUBRE</div>
+  </header>
+
+  <!-- NAVEGACIÓN Y FILTROS -->
+  <div class="controls-container">
+    <div class="search-filter-box">
+      <input type="text" id="searchInput" oninput="filtrar()" placeholder="🔍 Buscar por título...">
+      <select id="genreFilter" onchange="filtrar()">
+        <option value="">Todos los Géneros</option>
+        <option value="Acción">Acción</option>
+        <option value="Comedia">Comedia</option>
+        <option value="Drama">Drama</option>
+        <option value="Terror">Terror</option>
+        <option value="Sci-Fi">Sci-Fi</option>
+        <option value="Educativo">Educativo</option>
+      </select>
+      <select id="yearFilter" onchange="filtrar()">
+        <option value="">Todas las Fechas</option>
+        <option value="2026">2026</option>
+        <option value="2025">2025</option>
+        <option value="2024">2024</option>
+      </select>
+    </div>
+    <nav class="tabs-nav">
+      <button class="tab-btn active" data-tab="cinebox">🎬 CineBox</button>
+      <button class="tab-btn" data-tab="pixelbooks">📚 PixelBooks</button>
+      <button class="tab-btn" data-tab="pixelcursos">🎓 PixelCursos</button>
+      <button class="tab-btn" data-tab="mas">🎛️ Más</button>
+    </nav>
+  </div>
+
+  <!-- CONTENEDOR CATÁLOGO -->
+  <div class="content-container">
+    <div id="dynamicSectionHeader" class="section-header cinebox-header">
+      <h2 id="secTitle">CineBox - Cine Digital</h2>
+      <p id="secDesc">Películas y series en alta definición enviadas directo a tu WhatsApp.</p>
+    </div>
+
+    <div class="custom-request-box">
+      <h3>¿No encuentras lo que buscas?</h3>
+      <p>Buscamos y conseguimos cualquier contenido digital que necesites.</p>
+      <a class="btn-wa" style="width: auto; display: inline-flex; padding: 8px 16px;" href="https://wa.me/529617125819?text=Hola%20PixelBox,%20busco%20un%20contenido%20especial:" target="_blank">📲 Solicitar Pedido Especial</a>
+    </div>
+
+    <div id="catalogGrid" class="grid-catalog"></div>
+  </div>
+
+  <!-- MODAL 1: RESEÑA Y DETALLES -->
+  <div id="detailModal" class="modal-overlay">
+    <div class="modal-content">
+      <span class="close-btn" onclick="cerrarModal('detailModal')">&times;</span>
+      <img id="mImg" class="modal-img" src="" alt="">
+      <h2 id="mTitle" style="color: #00c6ff; font-size: 1.2rem;"></h2>
+      <p id="mMeta" style="font-size: 0.8rem; color: #aaa; margin-top: 4px;"></p>
+      <div id="mDesc" class="modal-desc"></div>
+      <a id="mWaBtn" class="btn-wa" href="" target="_blank">📲 Pedir por WhatsApp</a>
+    </div>
+  </div>
+
+  <!-- MODAL 2: LOGIN ADMIN -->
+  <div id="loginModal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 320px; text-align: center;">
+      <span class="close-btn" onclick="cerrarModal('loginModal')">&times;</span>
+      <h3 style="color: #00c6ff; margin-bottom: 10px;">Acceso Administrativo</h3>
+      <input type="password" id="passInput" placeholder="Contraseña..." style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #34364a; background: #0f1017; color: #fff; margin-bottom: 10px;">
+      <button class="btn-admin" onclick="validarLogin()">Ingresar</button>
+    </div>
+  </div>
+
+  <!-- MODAL 3: INVENTARIO OCULTO -->
+  <div id="adminModal" class="modal-overlay">
+    <div class="modal-content">
+      <span class="close-btn" onclick="cerrarModal('adminModal')">&times;</span>
+      <h3 style="color: #00c6ff; margin-bottom: 10px;">Gestión de Inventario</h3>
+      
+      <div class="admin-form">
+        <label>Sección / Categoría</label>
+        <select id="pCategory">
+          <option value="cinebox">CineBox</option>
+          <option value="pixelbooks">PixelBooks</option>
+          <option value="pixelcursos">PixelCursos</option>
+          <option value="mas">Más</option>
+        </select>
+
+        <label>Nombre del Contenido</label>
+        <input type="text" id="pTitle" placeholder="Ej. Avengers Endgame">
+
+        <label>URL de la Imagen (Portada)</label>
+        <input type="text" id="pImg" placeholder="https://enlace-imagen.com/foto.jpg">
+
+        <label>Año / Fecha</label>
+        <input type="text" id="pYear" placeholder="Ej. 2026">
+
+        <label>Género</label>
+        <select id="pGenre">
+          <option value="Acción">Acción</option>
+          <option value="Comedia">Comedia</option>
+          <option value="Drama">Drama</option>
+          <option value="Terror">Terror</option>
+          <option value="Sci-Fi">Sci-Fi</option>
+          <option value="Educativo">Educativo</option>
+        </select>
+
+        <label>Reseña o Descripción</label>
+        <textarea id="pDesc" rows="3" placeholder="Sinopsis o detalles del paquete..."></textarea>
+
+        <button class="btn-admin" onclick="guardarProducto()">+ Guardar en Inventario</button>
+      </div>
+
+      <h4 style="margin-top: 20px; color: #aaa; border-bottom: 1px solid #333; padding-bottom: 5px;">Lista de Productos</h4>
+      <div id="inventoryList"></div>
+    </div>
+  </div>
+
+  <script>
+    /* 1. CONEXIÓN DIRECTA CON FIREBASE (PIXELBOX) */
+    const firebaseConfig = {
+      apiKey: "AIzaSyBAVJFPtgPWOddSjk3mUMSV3OkVY_JQRpI",
+      authDomain: "pixelbox-21ed7.firebaseapp.com",
+      projectId: "pixelbox-21ed7",
+      storageBucket: "pixelbox-21ed7.firebasestorage.app",
+      messagingSenderId: "750830985135",
+      appId: "1:750830985135:web:874441ede7e229d114595a",
+      measurementId: "G-MQ14SZMG8H"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    /* 2. PROTECCIÓN CONTRA CLIC DERECHO E INSPECCIÓN */
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('keydown', e => {
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J')) || (e.ctrlKey && e.key === 'u')) {
+        e.preventDefault();
+      }
+    });
+
+    /* 3. SECCIONES Y CONTENIDOS */
+    const sectionData = {
+      cinebox: { title: "CineBox - Cine Digital", desc: "Películas y series en alta definición enviadas directo a tu WhatsApp.", isCinebox: true },
+      pixelbooks: { title: "PixelBooks", desc: "Libros digitales, PDFs y audiolibros para leer donde quieras.", isCinebox: false },
+      pixelcursos: { title: "PixelCursos", desc: "Cursos de capacitación, video-lecciones y herramientas de aprendizaje.", isCinebox: false },
+      mas: { title: "Más Contenido Digital", desc: "Servicios especiales, paquetes y herramientas digitales a la medida.", isCinebox: false }
+    };
+
+    let activeTab = "cinebox";
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTab = btn.getAttribute('data-tab');
+        filtrar();
+      });
+    });
+
+    function actualizarEncabezadoSeccion() {
+      const info = sectionData[activeTab];
+      const headerDiv = document.getElementById('dynamicSectionHeader');
+      document.getElementById('secTitle').textContent = info.title;
+      document.getElementById('secDesc').textContent = info.desc;
+
+      if (info.isCinebox) {
+        headerDiv.classList.add('cinebox-header');
+      } else {
+        headerDiv.classList.remove('cinebox-header');
+      }
+    }
+
+    /* 4. CONEXIÓN CON LA BASE DE DATOS EN LA NUBE */
+    function filtrar() {
+      actualizarEncabezadoSeccion();
+      const txt = document.getElementById('searchInput').value.toLowerCase();
+      const gen = document.getElementById('genreFilter').value;
+      const yr = document.getElementById('yearFilter').value;
+
+      db.collection("inventario").get().then((querySnapshot) => {
+        let items = [];
+        querySnapshot.forEach((doc) => {
+          items.push({ id: doc.id, ...doc.data() });
+        });
+
+        const res = items.filter(item => {
+          const matchesTab = item.category === activeTab;
+          const matchesTxt = item.title.toLowerCase().includes(txt);
+          const matchesGen = gen === "" || item.genre === gen;
+          const matchesYr = yr === "" || item.year === yr;
+          return matchesTab && matchesTxt && matchesGen && matchesYr;
+        });
+
+        renderizarGrid(res);
+      }).catch(err => {
+        console.error("Error al leer Firestore: ", err);
+      });
+    }
+
+    function renderizarGrid(items) {
+      const grid = document.getElementById('catalogGrid');
+      grid.innerHTML = "";
+
+      if (items.length === 0) {
+        grid.innerHTML = "<p style='grid-column: 1/-1; text-align: center; color: #888;'>No se encontraron productos en esta sección.</p>";
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.onclick = () => abrirDetalle(item);
+        card.innerHTML = `
+          <img src="${item.img}" alt="${item.title}">
+          <div class="card-body">
+            <div class="card-title">${item.title}</div>
+            <div class="card-meta">${item.genre} • ${item.year}</div>
+            <button class="btn-wa">📄 Ver Reseña</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function guardarProducto() {
+      const category = document.getElementById('pCategory').value;
+      const title = document.getElementById('pTitle').value.trim();
+      const img = document.getElementById('pImg').value.trim();
+      const year = document.getElementById('pYear').value.trim();
+      const genre = document.getElementById('pGenre').value;
+      const desc = document.getElementById('pDesc').value.trim();
+
+      if (!title || !img) {
+        alert("Por favor ingresa al menos el Nombre y la URL de la imagen.");
+        return;
+      }
+
+      db.collection("inventario").add({
+        category, title, img, year: year || "2026", genre, desc, fechaCreacion: new Date()
+      }).then(() => {
+        document.getElementById('pTitle').value = "";
+        document.getElementById('pImg').value = "";
+        document.getElementById('pYear').value = "";
+        document.getElementById('pDesc').value = "";
+
+        renderizarListaAdmin();
+        filtrar();
+      });
+    }
+
+    function borrarProducto(id) {
+      db.collection("inventario").doc(id).delete().then(() => {
+        renderizarListaAdmin();
+        filtrar();
+      });
+    }
+
+    function renderizarListaAdmin() {
+      const list = document.getElementById('inventoryList');
+      list.innerHTML = "";
+
+      db.collection("inventario").get().then((querySnapshot) => {
+        querySnapshot.forEach((doc) => {
+          const item = doc.data();
+          const div = document.createElement('div');
+          div.className = "inventory-list-item";
+          div.innerHTML = `
+            <span><b>[${item.category.toUpperCase()}]</b> ${item.title}</span>
+            <button class="btn-del" onclick="borrarProducto('${doc.id}')">Eliminar</button>
+          `;
+          list.appendChild(div);
+        });
+      });
+    }
+
+    /* 5. MODALES Y PANEL CONTROL ALPHA9232 */
+    function abrirDetalle(item) {
+      document.getElementById('mImg').src = item.img;
+      document.getElementById('mTitle').textContent = item.title;
+      document.getElementById('mMeta').textContent = `Sección: ${item.category.toUpperCase()} | Género: ${item.genre} | Año: ${item.year}`;
+      document.getElementById('mDesc').textContent = item.desc;
+      
+      const msg = encodeURIComponent(`Hola PixelBox, me interesa solicitar: ${item.title}`);
+      document.getElementById('mWaBtn').href = `https://wa.me/529617125819?text=${msg}`;
+      
+      document.getElementById('detailModal').style.display = 'flex';
+    }
+
+    function cerrarModal(id) {
+      document.getElementById(id).style.display = 'none';
+    }
+
+    /* DETECCIÓN DE PULSACIÓN PROLONGADA DE 5 SEGUNDOS */
+    const adminLogo = document.getElementById('adminLogoBtn');
+    let timerPulsacion = null;
+
+    function iniciarPulsacion(e) {
+      // Cancela temporizadores previos por seguridad
+      cancelarPulsacion();
+      
+      // Inicia el cronómetro de 5 segundos (5000 milisegundos)
+      timerPulsacion = setTimeout(() => {
+        document.getElementById('loginModal').style.display = 'flex';
+      }, 5000);
+    }
+
+    function cancelarPulsacion() {
+      if (timerPulsacion) {
+        clearTimeout(timerPulsacion);
+        timerPulsacion = null;
+      }
+    }
+
+    // Eventos para Computadora (Mouse)
+    adminLogo.addEventListener('mousedown', iniciarPulsacion);
+    adminLogo.addEventListener('mouseup', cancelarPulsacion);
+    adminLogo.addEventListener('mouseleave', cancelarPulsacion);
+
+    // Eventos para Dispositivos Táctiles (Móviles)
+    adminLogo.addEventListener('touchstart', (e) => {
+      iniciarPulsacion(e);
+    }, { passive: true });
+    adminLogo.addEventListener('touchend', cancelarPulsacion);
+    adminLogo.addEventListener('touchcancel', cancelarPulsacion);
+
+    function validarLogin() {
+      const pass = document.getElementById('passInput').value;
+      if (pass === "Alpha9232") {
+        document.getElementById('passInput').value = "";
+        cerrarModal('loginModal');
+        abrirPanelAdmin();
+      } else {
+        alert("Contraseña incorrecta");
+      }
+    }
+
+    function abrirPanelAdmin() {
+      document.getElementById('adminModal').style.display = 'flex';
+      renderizarListaAdmin();
+    }
+
+    // Inicialización al cargar la página
+    filtrar();
+  </script>
+</body>
+</html>
