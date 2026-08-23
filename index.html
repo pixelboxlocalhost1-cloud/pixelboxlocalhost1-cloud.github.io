@@ -198,6 +198,12 @@
     .card-meta {
       font-size: 0.75rem;
       color: #00c6ff;
+      margin-bottom: 4px;
+    }
+    .card-price {
+      font-size: 0.9rem;
+      color: #25d366;
+      font-weight: bold;
       margin-bottom: 8px;
     }
 
@@ -316,7 +322,6 @@
     <div class="search-filter-box">
       <input type="text" id="searchInput" oninput="filtrar()" placeholder="🔍 Buscar por título...">
       
-      <!-- LOS SELECTIONS SE GENERAN MÁGICAMENTE DESDE FIREBASE -->
       <select id="genreFilter" onchange="filtrar()">
         <option value="">Todos los Géneros</option>
       </select>
@@ -343,7 +348,7 @@
     <div class="custom-request-box">
       <h3>¿No encuentras lo que buscas?</h3>
       <p>Buscamos y conseguimos cualquier contenido digital que necesites.</p>
-      <a class="btn-wa" style="width: auto; display: inline-flex; padding: 8px 16px;" href="https://wa.me/529617125819?text=Hola%20PixelBox,%20busco%20un%20contenido%20especial:" target="_blank">📲 Solicitar Pedido Especial</a>
+      <a class="btn-wa" style="width: auto; display: inline-flex; padding: 8px 16px;" href="https://wa.me/529624130768?text=Hola%20PixelBox,%20busco%20un%20contenido%20especial:" target="_blank">📲 Solicitar Pedido Especial</a>
     </div>
 
     <div id="catalogGrid" class="grid-catalog"></div>
@@ -356,6 +361,7 @@
       <img id="mImg" class="modal-img" src="" alt="">
       <h2 id="mTitle" style="color: #00c6ff; font-size: 1.2rem;"></h2>
       <p id="mMeta" style="font-size: 0.8rem; color: #aaa; margin-top: 4px;"></p>
+      <p id="mPrice" style="font-size: 1rem; color: #25d366; font-weight: bold; margin-top: 4px;"></p>
       <div id="mDesc" class="modal-desc"></div>
       <a id="mWaBtn" class="btn-wa" href="" target="_blank">📲 Pedir por WhatsApp</a>
     </div>
@@ -394,6 +400,9 @@
 
         <label>URL de la Imagen (Portada)</label>
         <input type="text" id="pImg" placeholder="https://enlace-imagen.com/foto.jpg">
+
+        <label>Precio (MXN) - Opcional</label>
+        <input type="number" id="pPrice" placeholder="Ej. 50">
 
         <label>Año / Fecha</label>
         <input type="text" id="pYear" placeholder="Ej. 2010 o 2026">
@@ -496,29 +505,24 @@
       const selectedGenre = genreSelect.value;
       const selectedYear = yearSelect.value;
 
-      // Extrae géneros y años sin duplicados y los ordena
       const generos = [...new Set(allItems.map(i => i.genre).filter(Boolean))].sort();
       const anios = [...new Set(allItems.map(i => i.year).filter(Boolean))].sort((a,b) => b - a);
 
-      // Reconstruye el filtro de Géneros
       genreSelect.innerHTML = '<option value="">Todos los Géneros</option>';
       generos.forEach(g => {
         genreSelect.innerHTML += `<option value="${g}">${g}</option>`;
       });
 
-      // Reconstruye el filtro de Años/Fechas
       yearSelect.innerHTML = '<option value="">Todas las Fechas</option>';
       anios.forEach(y => {
         yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
       });
 
-      // Rellena la lista de sugerencias para el formulario de administración
       genreDatalist.innerHTML = '';
       generos.forEach(g => {
         genreDatalist.innerHTML += `<option value="${g}">`;
       });
 
-      // Conserva las selecciones previas si aún existen
       if (generos.includes(selectedGenre)) genreSelect.value = selectedGenre;
       if (anios.includes(selectedYear)) yearSelect.value = selectedYear;
     }
@@ -553,11 +557,16 @@
         const card = document.createElement('div');
         card.className = 'card';
         card.onclick = () => abrirDetalle(item);
+        
+        // Formatear precio
+        const precioDisplay = item.price ? `$${item.price} MXN` : 'Gratis';
+
         card.innerHTML = `
           <img src="${item.img}" alt="${item.title}">
           <div class="card-body">
             <div class="card-title">${item.title}</div>
             <div class="card-meta">${item.genre || 'General'} • ${item.year || '2026'}</div>
+            <div class="card-price">${precioDisplay}</div>
             <button class="btn-wa">📄 Ver Reseña</button>
           </div>
         `;
@@ -565,12 +574,13 @@
       });
     }
 
-    /* 5. GESTIÓN DE INVENTARIO (CREAR Y EDITAR) */
+    /* 5. GESTIÓN DE INVENTARIO (CREAR Y EDITAR CON PRECIO) */
     function guardarProducto() {
       const editId = document.getElementById('pEditId').value;
       const category = document.getElementById('pCategory').value;
       const title = document.getElementById('pTitle').value.trim();
       const img = document.getElementById('pImg').value.trim();
+      const price = document.getElementById('pPrice').value.trim(); // Se añade captura del precio
       const year = document.getElementById('pYear').value.trim();
       const genre = document.getElementById('pGenre').value.trim();
       const desc = document.getElementById('pDesc').value.trim();
@@ -584,19 +594,18 @@
         category,
         title,
         img,
+        price: price || "0", // Se guarda el precio en base de datos
         year: year || "2026",
         genre: genre || "General",
         desc
       };
 
       if (editId) {
-        // MODO EDICIÓN: Actualiza el documento existente en Firebase
         db.collection("inventario").doc(editId).update(datosProducto).then(() => {
           limpiarFormularioAdmin();
           renderizarListaAdmin();
         }).catch(err => console.error("Error al actualizar:", err));
       } else {
-        // MODO CREACIÓN: Guarda un documento nuevo
         datosProducto.fechaCreacion = new Date();
         db.collection("inventario").add(datosProducto).then(() => {
           limpiarFormularioAdmin();
@@ -613,6 +622,7 @@
       document.getElementById('pCategory').value = item.category || 'cinebox';
       document.getElementById('pTitle').value = item.title || '';
       document.getElementById('pImg').value = item.img || '';
+      document.getElementById('pPrice').value = item.price || ''; // Carga el precio al editar
       document.getElementById('pYear').value = item.year || '';
       document.getElementById('pGenre').value = item.genre || '';
       document.getElementById('pDesc').value = item.desc || '';
@@ -628,6 +638,7 @@
       document.getElementById('pEditId').value = "";
       document.getElementById('pTitle').value = "";
       document.getElementById('pImg').value = "";
+      document.getElementById('pPrice').value = ""; // Limpia el campo del precio
       document.getElementById('pYear').value = "";
       document.getElementById('pGenre').value = "";
       document.getElementById('pDesc').value = "";
@@ -651,8 +662,10 @@
       allItems.forEach((item) => {
         const div = document.createElement('div');
         div.className = "inventory-list-item";
+        const precioDisplay = item.price ? `$${item.price} MXN` : 'Gratis';
+        
         div.innerHTML = `
-          <span><b>[${(item.category || 'G').toUpperCase()}]</b> ${item.title} (${item.year || 'N/A'})</span>
+          <span><b>[${(item.category || 'G').toUpperCase()}]</b> ${item.title} - ${precioDisplay}</span>
           <div class="btn-actions">
             <button class="btn-edit" onclick="editarProducto('${item.id}')">Editar</button>
             <button class="btn-del" onclick="borrarProducto('${item.id}')">Eliminar</button>
@@ -662,15 +675,20 @@
       });
     }
 
-    /* 6. MODALES Y PANEL CONTROL ALPHA9232 */
+    /* 6. MODALES Y PANEL CONTROL ALPHA9232 (INCLUYE PRECIO EN WHATSAPP) */
     function abrirDetalle(item) {
+      const precioMensaje = item.price ? item.price : "0";
+      const precioVista = item.price ? `$${item.price} MXN` : 'Gratis';
+
       document.getElementById('mImg').src = item.img;
       document.getElementById('mTitle').textContent = item.title;
       document.getElementById('mMeta').textContent = `Sección: ${(item.category || '').toUpperCase()} | Género: ${item.genre || 'General'} | Año: ${item.year || 'N/A'}`;
+      document.getElementById('mPrice').textContent = `Costo: ${precioVista}`;
       document.getElementById('mDesc').textContent = item.desc;
       
-      const msg = encodeURIComponent(`Hola PixelBox, me interesa solicitar: ${item.title}`);
-      document.getElementById('mWaBtn').href = `https://wa.me/529617125819?text=${msg}`;
+      // WhatsApp Mensaje con el precio incluido
+      const msg = encodeURIComponent(`Hola PixelBox, me interesa solicitar: ${item.title} con un costo de $${precioMensaje} MXN.`);
+      document.getElementById('mWaBtn').href = `https://wa.me/529624130768?text=${msg}`;
       
       document.getElementById('detailModal').style.display = 'flex';
     }
